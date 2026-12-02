@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>교직원 붕어빵 1~5등 행운의 룰렛</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; }
+  body {
+    background-color: #FFF8E7;
+    color: #3E2723;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 20px;
+    text-align: center;
+  }
+  .header { margin-bottom: 16px; }
+  .header h1 { font-size: 24px; font-weight: 800; color: #D84315; margin-bottom: 6px; }
+  .header p { font-size: 14px; color: #6D4C41; line-height: 1.45; }
+
+  .input-box {
+    width: 100%;
+    max-width: 310px;
+    margin-bottom: 20px;
+  }
+  .input-box input {
+    width: 100%;
+    padding: 13px 16px;
+    font-size: 16px;
+    border: 2px solid #8D6E63;
+    border-radius: 12px;
+    text-align: center;
+    background: #FFFFFF;
+    outline: none;
+  }
+  .input-box input:focus { border-color: #FF6F00; }
+
+  .wheel-container {
+    position: relative;
+    width: 295px;
+    height: 295px;
+    margin: 0 auto 24px;
+  }
+  .pointer {
+    position: absolute;
+    top: -14px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 14px solid transparent;
+    border-right: 14px solid transparent;
+    border-top: 26px solid #D84315;
+    z-index: 10;
+    filter: drop-shadow(0 2px 3px rgba(0,0,0,0.3));
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    box-shadow: 0 8px 20px rgba(62, 39, 35, 0.2);
+    border: 6px solid #5D4037;
+    transition: transform 4s cubic-bezier(0.17, 0.67, 0.12, 0.99);
+  }
+
+  .btn-spin {
+    background-color: #FF6F00;
+    color: white;
+    border: none;
+    padding: 15px 38px;
+    font-size: 17px;
+    font-weight: 700;
+    border-radius: 50px;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(255, 111, 0, 0.4);
+  }
+  .btn-spin:disabled { background-color: #BCAAA4; box-shadow: none; cursor: not-allowed; }
+
+  .modal {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0, 0, 0, 0.65);
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 100;
+  }
+  .modal-content {
+    background: white;
+    padding: 30px 24px;
+    border-radius: 22px;
+    width: 100%;
+    max-width: 340px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+  }
+  .modal-title { font-size: 15px; color: #795548; margin-bottom: 8px; }
+  .user-name-badge { font-size: 18px; font-weight: 700; color: #3E2723; margin-bottom: 10px; }
+  .rank-badge {
+    display: inline-block;
+    background: #D84315;
+    color: #FFF;
+    font-size: 32px;
+    font-weight: 900;
+    padding: 8px 24px;
+    border-radius: 999px;
+    margin: 6px 0 18px;
+    letter-spacing: 1px;
+  }
+  .notice-box {
+    background: #FFF3E0;
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    color: #E65100;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>🐟 교직원 붕어빵 1~5등 룰렛</h1>
+    <p>교사 1인당 1회 참여 가능합니다.<br>성함 입력 후 룰렛을 돌려 등수를 확인하세요!</p>
+  </div>
+
+  <div class="input-box">
+    <input type="text" id="teacherName" placeholder="선생님 성함 입력 (예: 김철수)" maxlength="15" />
+  </div>
+
+  <div class="wheel-container">
+    <div class="pointer"></div>
+    <canvas id="wheel" width="400" height="400"></canvas>
+  </div>
+
+  <button id="spinBtn" class="btn-spin">룰렛 돌리기!</button>
+
+  <div id="resultModal" class="modal">
+    <div class="modal-content">
+      <div class="modal-title">🎉 나의 당첨 등수</div>
+      <div id="displayUserName" class="user-name-badge"></div>
+      <div id="displayRank" class="rank-badge"></div>
+      <div class="notice-box">
+        <strong>[실시간 기록 완료]</strong><br>
+        성함과 당첨 등수가 관리자 시트에 자동 등록되었습니다.<br>
+        안내에 따라 수령해 주세요!
+      </div>
+    </div>
+  </div>
+
+<script>
+  // ==========================================
+  // 1. 복사한 Google Apps Script 웹 앱 URL 입력
+  // ==========================================
+  const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyImxCgLWvQonOLVQ5d0Z8Zo5oTfmj1kBsZy3jAOMGbYVTpkdKf7y_PnbZ4NNW9V5-v/exec";
+
+  // 2. 70명 기준 추천 확률(weight) 설정 (등수만 표시)
+  const ranks = [
+    { rank: "1등", color: "#FFD54F", weight: 2 },
+    { rank: "5등", color: "#EFEBE9", weight: 55 },
+    { rank: "2등", color: "#FFB74D", weight: 4 },
+    { rank: "4등", color: "#FFCC80", weight: 25 },
+    { rank: "3등", color: "#FF8A65", weight: 14 }
+  ];
+
+  const STORAGE_KEY = "teacher_bungeoppang_final_70_2026";
+
+  const canvas = document.getElementById("wheel");
+  const ctx = canvas.getContext("2d");
+  const spinBtn = document.getElementById("spinBtn");
+  const nameInput = document.getElementById("teacherName");
+  const resultModal = document.getElementById("resultModal");
+  const displayUserName = document.getElementById("displayUserName");
+  const displayRank = document.getElementById("displayRank");
+
+  let isSpinning = false;
+
+  function drawWheel() {
+    const numSlices = ranks.length;
+    const arcSize = (2 * Math.PI) / numSlices;
+    const centerX = canvas.width / 2;
+    const centerY = canvas.height / 2;
+    const radius = centerX;
+
+    ranks.forEach((item, i) => {
+      const angle = i * arcSize;
+      ctx.beginPath();
+      ctx.moveTo(centerX, centerY);
+      ctx.arc(centerX, centerY, radius, angle, angle + arcSize);
+      ctx.fillStyle = item.color;
+      ctx.fill();
+      ctx.strokeStyle = "#5D4037";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(centerX, centerY);
+      ctx.rotate(angle + arcSize / 2);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#3E2723";
+      ctx.font = "bold 30px sans-serif";
+      ctx.fillText(item.rank, radius - 30, 11);
+      ctx.restore();
+    });
+  }
+
+  function getWeightedIndex() {
+    const total = ranks.reduce((acc, cur) => acc + cur.weight, 0);
+    let r = Math.random() * total;
+    for (let i = 0; i < ranks.length; i++) {
+      if (r < ranks[i].weight) return i;
+      r -= ranks[i].weight;
+    }
+    return 0;
+  }
+
+  function showResult(name, rank) {
+    displayUserName.textContent = `${name} 선생님`;
+    displayRank.textContent = rank;
+    resultModal.style.display = "flex";
+  }
+
+  window.onload = () => {
+    drawWheel();
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      nameInput.value = parsed.name;
+      nameInput.disabled = true;
+      spinBtn.disabled = true;
+      spinBtn.textContent = "참여 완료";
+      showResult(parsed.name, parsed.rank);
+    }
+  };
+
+  spinBtn.addEventListener("click", async () => {
+    const teacherName = nameInput.value.trim();
+    if (!teacherName) {
+      alert("성함을 먼저 입력해 주세요!");
+      nameInput.focus();
+      return;
+    }
+    if (isSpinning) return;
+
+    isSpinning = true;
+    spinBtn.disabled = true;
+    nameInput.disabled = true;
+    spinBtn.textContent = "명단 확인 중...";
+
+    const picked = ranks[getWeightedIndex()];
+    let finalRank = picked.rank;
+
+    try {
+      const res = await fetch(GOOGLE_SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify({
+          name: teacherName,
+          rank: picked.rank
+        })
+      });
+      const result = await res.json();
+
+      if (result.status === "duplicate") {
+        alert("이미 참여하신 선생님 성함입니다! (교사 1인 1회 제한)");
+        isSpinning = false;
+        spinBtn.disabled = false;
+        nameInput.disabled = false;
+        spinBtn.textContent = "룰렛 돌리기!";
+        return;
+      }
+
+      if (result.status === "success" && result.rank) {
+        finalRank = result.rank;
+      }
+    } catch (err) {
+      console.error("시트 연동 오류:", err);
+    }
+
+    const targetIndex = ranks.findIndex(item => item.rank === finalRank);
+    const sliceIndex = targetIndex >= 0 ? targetIndex : 0;
+
+    spinBtn.textContent = "룰렛 회전 중...";
+    const numSlices = ranks.length;
+    const sliceDeg = 360 / numSlices;
+    const targetSliceCenter = sliceIndex * sliceDeg + sliceDeg / 2;
+    const stopAngle = 270 - targetSliceCenter;
+    const rotation = 360 * 6 + (stopAngle < 0 ? stopAngle + 360 : stopAngle);
+
+    canvas.style.transform = `rotate(${rotation}deg)`;
+
+    setTimeout(() => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        name: teacherName,
+        rank: finalRank
+      }));
+      showResult(teacherName, finalRank);
+      spinBtn.textContent = "참여 완료";
+      isSpinning = false;
+    }, 4100);
+  });
+</script>
+</body>
+</html>
