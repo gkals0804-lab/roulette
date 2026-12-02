@@ -117,6 +117,18 @@
     font-size: 13px;
     color: #E65100;
     line-height: 1.5;
+    margin-bottom: 16px;
+  }
+  .btn-next {
+    width: 100%;
+    background-color: #5D4037;
+    color: white;
+    border: none;
+    padding: 13px;
+    font-size: 16px;
+    font-weight: 700;
+    border-radius: 12px;
+    cursor: pointer;
   }
 </style>
 </head>
@@ -148,6 +160,7 @@
         성함과 당첨 등수가 관리자 시트에 자동 등록되었습니다.<br>
         안내에 따라 수령해 주세요!
       </div>
+      <button id="nextBtn" class="btn-next">다음 사람</button>
     </div>
   </div>
 
@@ -166,11 +179,10 @@
     { rank: "3등", color: "#FF8A65", weight: 14 }
   ];
 
-  const STORAGE_KEY = "teacher_bungeoppang_final_70_2026";
-
   const canvas = document.getElementById("wheel");
   const ctx = canvas.getContext("2d");
   const spinBtn = document.getElementById("spinBtn");
+  const nextBtn = document.getElementById("nextBtn");
   const nameInput = document.getElementById("teacherName");
   const resultModal = document.getElementById("resultModal");
   const displayUserName = document.getElementById("displayUserName");
@@ -223,21 +235,33 @@
     resultModal.style.display = "flex";
   }
 
+  // 다음 사람을 위해 화면 초기화
+  function resetForNext() {
+    resultModal.style.display = "none";
+    nameInput.value = "";
+    nameInput.disabled = false;
+    spinBtn.disabled = false;
+    spinBtn.textContent = "룰렛 돌리기!";
+    isSpinning = false;
+
+    // 룰렛을 애니메이션 없이 처음 위치로 되돌리기
+    canvas.style.transition = "none";
+    canvas.style.transform = "rotate(0deg)";
+    canvas.offsetHeight; // 강제 리플로우
+    canvas.style.transition = "";
+
+    nameInput.focus();
+  }
+
   window.onload = () => {
     drawWheel();
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      nameInput.value = parsed.name;
-      nameInput.disabled = true;
-      spinBtn.disabled = true;
-      spinBtn.textContent = "참여 완료";
-      showResult(parsed.name, parsed.rank);
-    }
   };
 
+  nextBtn.addEventListener("click", resetForNext);
+
   spinBtn.addEventListener("click", async () => {
-    const teacherName = nameInput.value.trim();
+    // 띄어쓰기 모두 제거 (김 철수 = 김철수)
+    const teacherName = nameInput.value.replace(/\s+/g, "");
     if (!teacherName) {
       alert("성함을 먼저 입력해 주세요!");
       nameInput.focus();
@@ -272,11 +296,19 @@
         return;
       }
 
-      if (result.status === "success" && result.rank) {
-        finalRank = result.rank;
+      if (result.status !== "success") {
+        throw new Error(result.message || "기록 실패");
       }
+
+      finalRank = result.rank || picked.rank;
     } catch (err) {
       console.error("시트 연동 오류:", err);
+      alert("기록에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+      isSpinning = false;
+      spinBtn.disabled = false;
+      nameInput.disabled = false;
+      spinBtn.textContent = "룰렛 돌리기!";
+      return;
     }
 
     const targetIndex = ranks.findIndex(item => item.rank === finalRank);
@@ -292,13 +324,8 @@
     canvas.style.transform = `rotate(${rotation}deg)`;
 
     setTimeout(() => {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        name: teacherName,
-        rank: finalRank
-      }));
       showResult(teacherName, finalRank);
       spinBtn.textContent = "참여 완료";
-      isSpinning = false;
     }, 4100);
   });
 </script>
