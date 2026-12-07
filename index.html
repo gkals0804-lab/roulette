@@ -21,11 +21,7 @@
   .header h1 { font-size: 24px; font-weight: 800; color: #D84315; margin-bottom: 6px; }
   .header p { font-size: 14px; color: #6D4C41; line-height: 1.45; }
 
-  .input-box {
-    width: 100%;
-    max-width: 310px;
-    margin-bottom: 20px;
-  }
+  .input-box { width: 100%; max-width: 310px; margin-bottom: 20px; }
   .input-box input {
     width: 100%;
     padding: 13px 16px;
@@ -38,12 +34,7 @@
   }
   .input-box input:focus { border-color: #FF6F00; }
 
-  .wheel-container {
-    position: relative;
-    width: 295px;
-    height: 295px;
-    margin: 0 auto 24px;
-  }
+  .wheel-container { position: relative; width: 295px; height: 295px; margin: 0 auto 24px; }
   .pointer {
     position: absolute;
     top: -14px;
@@ -170,13 +161,14 @@
   // ==========================================
   const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwA42clkMfJY_DiDQK2-gwXSHza0sLK0aUKWRJzri3ZO5t2q7d_3KvZa-oUD2cMv6cr/exec";
 
-  // 2. 70명 기준 추천 확률(weight) 설정 (등수만 표시)
+  // 2. 룰렛 칸 구성 (화면 표시용). 실제 등수는 시트(서버)에서 남은 수량으로 결정됩니다.
+  //    총 82명 = 1등 1 + 2등 3 + 3등 8 + 4등 20 + 5등 50
   const ranks = [
-    { rank: "1등", color: "#FFD54F", weight: 2 },
-    { rank: "5등", color: "#EFEBE9", weight: 55 },
-    { rank: "2등", color: "#FFB74D", weight: 4 },
-    { rank: "4등", color: "#FFCC80", weight: 25 },
-    { rank: "3등", color: "#FF8A65", weight: 14 }
+    { rank: "1등", color: "#FFD54F" },
+    { rank: "5등", color: "#EFEBE9" },
+    { rank: "2등", color: "#FFB74D" },
+    { rank: "4등", color: "#FFCC80" },
+    { rank: "3등", color: "#FF8A65" }
   ];
 
   const canvas = document.getElementById("wheel");
@@ -219,30 +211,24 @@
     });
   }
 
-  function getWeightedIndex() {
-    const total = ranks.reduce((acc, cur) => acc + cur.weight, 0);
-    let r = Math.random() * total;
-    for (let i = 0; i < ranks.length; i++) {
-      if (r < ranks[i].weight) return i;
-      r -= ranks[i].weight;
-    }
-    return 0;
-  }
-
   function showResult(name, rank) {
     displayUserName.textContent = `${name} 선생님`;
     displayRank.textContent = rank;
     resultModal.style.display = "flex";
   }
 
+  function unlockForm() {
+    isSpinning = false;
+    spinBtn.disabled = false;
+    nameInput.disabled = false;
+    spinBtn.textContent = "룰렛 돌리기!";
+  }
+
   // 다음 사람을 위해 화면 초기화
   function resetForNext() {
     resultModal.style.display = "none";
     nameInput.value = "";
-    nameInput.disabled = false;
-    spinBtn.disabled = false;
-    spinBtn.textContent = "룰렛 돌리기!";
-    isSpinning = false;
+    unlockForm();
 
     // 룰렛을 애니메이션 없이 처음 위치로 되돌리기
     canvas.style.transition = "none";
@@ -274,40 +260,37 @@
     nameInput.disabled = true;
     spinBtn.textContent = "명단 확인 중...";
 
-    const picked = ranks[getWeightedIndex()];
-    let finalRank = picked.rank;
+    let finalRank;
 
     try {
+      // 이름만 보내고, 등수는 서버(시트)가 남은 수량 기준으로 정해서 돌려줍니다.
       const res = await fetch(GOOGLE_SCRIPT_URL, {
         method: "POST",
-        body: JSON.stringify({
-          name: teacherName,
-          rank: picked.rank
-        })
+        body: JSON.stringify({ name: teacherName })
       });
       const result = await res.json();
 
       if (result.status === "duplicate") {
         alert("이미 참여하신 선생님 성함입니다! (교사 1인 1회 제한)");
-        isSpinning = false;
-        spinBtn.disabled = false;
-        nameInput.disabled = false;
-        spinBtn.textContent = "룰렛 돌리기!";
+        unlockForm();
         return;
       }
 
-      if (result.status !== "success") {
+      if (result.status === "soldout") {
+        alert("모든 등수가 소진되었습니다. 참여해 주셔서 감사합니다!");
+        unlockForm();
+        return;
+      }
+
+      if (result.status !== "success" || !result.rank) {
         throw new Error(result.message || "기록 실패");
       }
 
-      finalRank = result.rank || picked.rank;
+      finalRank = result.rank;
     } catch (err) {
       console.error("시트 연동 오류:", err);
       alert("기록에 실패했습니다. 잠시 후 다시 시도해 주세요.");
-      isSpinning = false;
-      spinBtn.disabled = false;
-      nameInput.disabled = false;
-      spinBtn.textContent = "룰렛 돌리기!";
+      unlockForm();
       return;
     }
 
