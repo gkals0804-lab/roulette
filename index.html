@@ -268,7 +268,14 @@
         method: "POST",
         body: JSON.stringify({ name: teacherName })
       });
-      const result = await res.json();
+      const text = await res.text();
+
+      let result;
+      try {
+        result = JSON.parse(text);
+      } catch (e) {
+        throw new Error("서버 응답 이상: " + text.slice(0, 80));
+      }
 
       if (result.status === "duplicate") {
         alert("이미 참여하신 선생님 성함입니다! (교사 1인 1회 제한)");
@@ -282,14 +289,18 @@
         return;
       }
 
-      if (result.status !== "success" || !result.rank) {
+      if (result.status === "success" && !result.rank) {
+        throw new Error("서버가 옛 버전입니다. Apps Script를 새 버전으로 배포해 주세요.");
+      }
+
+      if (result.status !== "success") {
         throw new Error(result.message || "기록 실패");
       }
 
       finalRank = result.rank;
     } catch (err) {
       console.error("시트 연동 오류:", err);
-      alert("기록에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+      alert("기록에 실패했습니다.\n(원인: " + err.message + ")");
       unlockForm();
       return;
     }
